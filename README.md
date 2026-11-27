@@ -1,20 +1,28 @@
 # Space Badges for Herdr
 
 Herdr's Spaces sidebar, with what runs in each space at the end of its row: how
-many agents are there, and whether Neovim is open.
+many tabs and panes it has, how many agents are there, and whether Neovim is
+open.
 
 ```
-▣ herdr-tibia-agents    spike ↑2    [bot] 2   [nvim]
-▣ api                   main        [bot] 1
+▣ herdr-tibia-agents    spike ↑2    [tabs] 3·8   [bot] 2   [nvim]
+▣ api                   main        [tabs] 1·4   [bot] 1
 ▣ docs                  clean
 ```
 
-The bot and its count take the space's most urgent agent status, the same color
-the narrow rail gives its dot. The Neovim glyph is dim, and only appears while
-an editor is open in that space.
+The tabs·panes count is dim: three tabs, eight panes. It appears once either
+passes one, so a plain space (one tab, one pane) stays bare; `1·4` is one tab
+split four ways. The bot and its count take the space's most urgent agent
+status, the same color the narrow rail gives its dot. The Neovim glyph is dim,
+and only appears while an editor is open in that space.
 
 ## What you see
 
+- **Tabs and panes:** `3·8` means three tabs holding eight panes in total, summed
+  from `SpaceInfo.tabs` — nothing extra is read. It appears when either passes
+  one, and includes settled tabs (they still run; the tooltip says how many are
+  settled). The tooltip adds the split when a tab has more than one pane:
+  `3 tabs · 8 panes (2 · 1 · 5)`, in tab order.
 - **Agents:** the reporting agents in the space, the same set the Agents panel
   lists; sub-agents count when they have a pane of their own. The count is hidden
   at zero, and the badge is tinted by the space's worst status (blocked, done,
@@ -22,13 +30,12 @@ an editor is open in that space.
 - **Neovim:** one glyph when any pane in the space runs `nvim`, or `vim`. One
   editor or five, the same glyph. An editor inside tmux isn't visible to Herdr,
   so it doesn't count.
-- Hover a badge for a tooltip such as `2 agents · nvim`.
-- Rows with neither keep their usual width: no gap is reserved (the same rule
-  the marks follow in Tibia Agents).
-- **The narrow rail is unchanged.** At 32 px there is no room for a second
-  badge next to the index and the status dot. Widen the sidebar to see counts
-  and editors.
-- On a machine that is away, its spaces show no badges until it reconnects,
+- Hover a badge for a tooltip such as `3 tabs · 8 panes (2 · 1 · 5) · 2 agents · nvim`.
+- Rows with none keep their usual width: no gap is reserved (the same rule the
+  marks follow in Tibia Agents).
+- **The narrow rail is unchanged.** At 32 px there is no room for badges next to
+  the index and the status dot. Widen the sidebar to see counts and editors.
+- On a machine that is away, agent and editor badges hide until it reconnects,
   because `panes()` has nothing live for it.
 
 ## Install or update
@@ -55,10 +62,14 @@ or `--base main`. To go back, switch to your previous layout
 
 - `mods/spaces-badges/main.js`, `readPanels()`: change what counts. Agents come
   from `agents()`; editors are any pane whose `program.key` is `nvim` or `vim`.
-- The two icons ship with the mod in `mods/spaces-badges/icons/`, so they do not
-  depend on Herdr's `icons/` folder changing. They are Lucide's bot (ISC) and
-  Simple Icons' Neovim (CC0); see [LICENSES.md](LICENSES.md). Swap the files or
-  the paths in `badges()` for your own.
+  Tabs and panes come from `SpaceInfo.tabs`, so their badge needs no lookup; its
+  threshold is the `tabs > 1 || panes > 1` checks in `badges()`, and `panes` sums
+  `TabInfo.panes` for the tooltip breakdown.
+- The three icons ship with the mod in `mods/spaces-badges/icons/`, so they do
+  not depend on Herdr's `icons/` folder changing. They are Lucide's bot and
+  app-window (ISC) and Simple Icons' Neovim (CC0); see
+  [LICENSES.md](LICENSES.md). Swap the files or the paths in `badges()` for your
+  own.
 - The tone is `SpaceInfo.status`, which Herdr already ranks
   blocked > done > working > idle. The tooltip and the accessibility label say
   the state in words too, since color alone is not a label.
@@ -70,11 +81,13 @@ or `--base main`. To go back, switch to your previous layout
   in the block with id `spaces`.
 - The badge diff is small: `readPanels()` reads `agents()` once and scans
   `panes()` once per render, building a space → count map and a set of spaces
-  with an editor; `badges()` draws them after the space's git tail.
-- No network and no filesystem reads; the two SVG icons travel with the mod. It
+  with an editor; tabs and panes come straight from `SpaceInfo.tabs`; `badges()`
+  draws them after the space's git tail.
+- No network and no filesystem reads; the three SVG icons travel with the mod. It
   reads no state of its own, so there is nothing to save.
-- A space on a machine whose layout is not `ready` shows no badges, rather than
-  a count from before it went away.
+- A space on a machine whose layout is not `ready` shows no agent or editor
+  badges, rather than a count from before it went away; its tabs·panes count is
+  structure, not live panes, so it does not come from `panes()`.
 - Herdr replaces its shipped mods at every start. This clone is yours; upstream
   changes to `spaces/main.js` have to be merged by hand, the same arrangement as
   `agents-tibia`.

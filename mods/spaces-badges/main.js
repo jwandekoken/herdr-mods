@@ -1,7 +1,8 @@
 // Workspace spaces: stable colored avatars, worktrees under their checkout,
 // grouped by machine when more than one is known. After a space's name, the repo
 // its first terminal is in now, only where unusual: branch, ahead/behind. At the
-// end of the row, how many agents work there and whether an editor is open.
+// end of the row, how many tabs and panes it has, how many agents work there,
+// and whether an editor is open.
 // Click to switch, right-click for its menu, drag to reorder.
 
 import { View, div, svg } from "gpui-kit";
@@ -493,15 +494,24 @@ export default class Spaces extends View {
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
   }
 
-  // After the name and git tail: how many agents, and whether an editor is
-  // open. The count takes the space's most urgent status, as the rail's dot
-  // does. Nothing when neither is there, so other rows keep their width.
+  // After the name and git tail: how many tabs and panes, how many agents, and
+  // whether an editor is open. The count takes the space's most urgent status, as
+  // the rail's dot does. Tabs·panes shows when either passes one (every space has
+  // one of each) and counts settled tabs, which still run. Its tooltip adds the
+  // panes per tab, first tab first, when a tab is split. Nothing when none is
+  // there, so other rows keep their width.
   badges(w, t) {
     const count = this.agentCount.get(w.id) ?? 0;
     const nvim = this.nvim.has(w.id);
-    if (!count && !nvim) return null;
+    const list = w.tabs ?? [];
+    const tabs = list.length;
+    const panes = list.reduce((n, c) => n + (c.panes ?? 0), 0);
+    const settled = tabs > 1 ? list.filter((c) => c.settled).length : 0;
+    if (!count && !nvim && tabs < 2 && panes < 2) return null;
     const color = count ? (w.status ? tone(t, w.status) : t.dim) : t.dim;
     const what = [
+      tabs > 1 ? `${tabs} tabs${settled ? ` (${settled} settled)` : ""}` : null,
+      panes > tabs ? `${panes} panes${tabs > 1 ? ` (${list.map((c) => c.panes ?? 0).join(" \u00b7 ")})` : ""}` : null,
       count ? `${count} ${count === 1 ? "agent" : "agents"}` : null,
       nvim ? "nvim" : null,
       w.status ? (STATUS[w.status] ?? w.status) : null,
@@ -513,6 +523,9 @@ export default class Spaces extends View {
       .tooltip(what)
       // The tooltip is for the pointer; screen readers need the same words.
       .accessibility_label(what)
+      .when(tabs > 1 || panes > 1, (el) => el.child(h_flex().flex_none().gap(2).items_center()
+        .child(svg("mods/spaces-badges/icons/tabs.svg").size(12).flex_none().text_color(t.dim))
+        .child(div().text_size(11).text_color(t.dim).child(`${tabs}\u00b7${panes}`))))
       .when(count > 0, (el) => el.child(h_flex().flex_none().gap(2).items_center()
         .child(svg("mods/spaces-badges/icons/agent.svg").size(12).flex_none().text_color(color))
         .child(div().text_size(11).text_color(color).child(String(count)))))
