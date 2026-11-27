@@ -46,8 +46,10 @@ using**, so a setup with the Tibia Agents panel keeps it. Use `--base main` for
 the plain layout, or `--base <name>` for another one. Whatever it replaces is
 saved under `~/.config/herdr-app/backups/`.
 
-Run it again after pulling changes or after a Herdr upgrade. To go back, switch
-to your previous layout (`herdr-app do layout.switch '{"name":"tibia"}'`).
+A later run starts from the `spaces-badges` layout itself. After a Herdr upgrade
+that changes a shipped layout, pass its name: `python3 install.py --base tibia`
+or `--base main`. To go back, switch to your previous layout
+(`herdr-app do layout.switch '{"name":"tibia"}'`).
 
 ## Customize
 
