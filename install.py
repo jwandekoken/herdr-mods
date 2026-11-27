@@ -40,10 +40,18 @@ def space_block(layout):
 
 def current_layout(home):
     """The layout in use, so installing on top of the Tibia one keeps it."""
+    name = None
     try:
-        name = json.loads((home / "shared.json").read_text()).get("layout")
-    except (OSError, ValueError):
-        return "main"
+        # The app's own report first; shared.json is the fallback when it is closed.
+        result = subprocess.run(["herdr-app", "status"], capture_output=True, text=True, check=True)
+        name = json.loads(result.stdout).get("layout")
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        pass
+    if not (isinstance(name, str) and (home / "layouts" / f"{name}.json").is_file()):
+        try:
+            name = json.loads((home / "shared.json").read_text()).get("layout")
+        except (OSError, ValueError):
+            return "main"
     return name if isinstance(name, str) and (home / "layouts" / f"{name}.json").is_file() else "main"
 
 
@@ -88,11 +96,15 @@ def main():
 
     target.mkdir(parents=True, exist_ok=True)
     # Code last: Herdr reloads the mod while files arrive.
-    files = sorted((path for path in SOURCE.iterdir()
-                    if path.is_file() and not path.name.startswith(".") and path.name not in GENERATED),
+    paths = sorted((path for path in SOURCE.iterdir()
+                    if not path.name.startswith(".") and path.name not in GENERATED),
                    key=lambda path: path.name == "main.js")
-    for path in files:
-        shutil.copy2(path, target / path.name)
+    for path in paths:
+        if path.is_dir():
+            shutil.rmtree(target / path.name, ignore_errors=True)
+            shutil.copytree(path, target / path.name)
+        else:
+            shutil.copy2(path, target / path.name)
     write_json(layout_file, layout)
 
     if backup.exists():

@@ -55,11 +55,13 @@ or `--base main`. To go back, switch to your previous layout
 
 - `mods/spaces-badges/main.js`, `readPanels()`: change what counts. Agents come
   from `agents()`; editors are any pane whose `program.key` is `nvim` or `vim`.
-- Icons are Herdr's program icons, `icons/agent.svg` and `icons/nvim.svg`, so
-  they match the rest of the app. Swap the paths in `badges()` for your own
-  files under `mods/spaces-badges/` if you'd rather.
+- The two icons ship with the mod in `mods/spaces-badges/icons/`, so they do not
+  depend on Herdr's `icons/` folder changing. They are Lucide's bot (ISC) and
+  Simple Icons' Neovim (CC0); see [LICENSES.md](LICENSES.md). Swap the files or
+  the paths in `badges()` for your own.
 - The tone is `SpaceInfo.status`, which Herdr already ranks
-  blocked > done > working > idle.
+  blocked > done > working > idle. The tooltip and the accessibility label say
+  the state in words too, since color alone is not a label.
 
 ## How it works
 
@@ -69,8 +71,10 @@ or `--base main`. To go back, switch to your previous layout
 - The badge diff is small: `readPanels()` reads `agents()` once and scans
   `panes()` once per render, building a space → count map and a set of spaces
   with an editor; `badges()` draws them after the space's git tail.
-- No network, no files outside Herdr's mods. It reads no state of its own, so
-  there is nothing to save.
+- No network and no filesystem reads; the two SVG icons travel with the mod. It
+  reads no state of its own, so there is nothing to save.
+- A space on a machine whose layout is not `ready` shows no badges, rather than
+  a count from before it went away.
 - Herdr replaces its shipped mods at every start. This clone is yours; upstream
   changes to `spaces/main.js` have to be merged by hand, the same arrangement as
   `agents-tibia`.

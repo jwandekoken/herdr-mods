@@ -78,6 +78,9 @@ export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
 
+// What the badge's tooltip and screen-reader label call each state.
+const STATUS = { blocked: "needs you", done: "done", working: "working", idle: "idle" };
+
 export default class Spaces extends View {
   init(_props, cx) {
     this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
@@ -315,10 +318,17 @@ export default class Spaces extends View {
 
   // What the badges show, read once per render. An agent belongs to its space;
   // a pane carries the program running in it now, so an editor is seen on any
-  // machine. Mod panes have no terminal and are left out.
+  // machine. Mod panes have no terminal and are left out. A machine whose layout
+  // is not ready has no live panes: show nothing rather than a stale count.
   readPanels(sp, ps) {
+    const ready = new Set([null, ...machines().filter((m) => m.layout === "ready").map((m) => m.name)]);
+    const byId = new Map(sp.map((s) => [s.id, s]));
     this.agentCount = new Map();
-    for (const a of agents()) this.agentCount.set(a.space, (this.agentCount.get(a.space) ?? 0) + 1);
+    for (const a of agents()) {
+      const space = byId.get(a.space);
+      if (!space || !ready.has(space.machine ?? null)) continue;
+      this.agentCount.set(a.space, (this.agentCount.get(a.space) ?? 0) + 1);
+    }
     const tabSpace = new Map();
     for (const s of sp) for (const t of s.tabs ?? []) tabSpace.set(t.id, s.id);
     this.nvim = new Set();
@@ -326,7 +336,7 @@ export default class Spaces extends View {
       if (!p.terminal) continue;
       if (p.program?.key !== "nvim" && p.program?.key !== "vim") continue;
       const space = tabSpace.get(p.tab);
-      if (space) this.nvim.add(space);
+      if (space && ready.has(byId.get(space)?.machine ?? null)) this.nvim.add(space);
     }
   }
 
@@ -491,16 +501,22 @@ export default class Spaces extends View {
     const nvim = this.nvim.has(w.id);
     if (!count && !nvim) return null;
     const color = count ? (w.status ? tone(t, w.status) : t.dim) : t.dim;
-    const what = [count ? `${count} ${count === 1 ? "agent" : "agents"}` : null, nvim ? "nvim" : null].filter(Boolean).join(" \u00b7 ");
+    const what = [
+      count ? `${count} ${count === 1 ? "agent" : "agents"}` : null,
+      nvim ? "nvim" : null,
+      w.status ? (STATUS[w.status] ?? w.status) : null,
+    ].filter(Boolean).join(" \u00b7 ");
     return h_flex()
       .flex_none()
       .gap(6)
       .items_center()
       .tooltip(what)
+      // The tooltip is for the pointer; screen readers need the same words.
+      .accessibility_label(what)
       .when(count > 0, (el) => el.child(h_flex().flex_none().gap(2).items_center()
-        .child(svg("icons/agent.svg").size(12).flex_none().text_color(color))
+        .child(svg("mods/spaces-badges/icons/agent.svg").size(12).flex_none().text_color(color))
         .child(div().text_size(11).text_color(color).child(String(count)))))
-      .when(nvim, (el) => el.child(svg("icons/nvim.svg").size(12).flex_none().text_color(t.dim)));
+      .when(nvim, (el) => el.child(svg("mods/spaces-badges/icons/nvim.svg").size(12).flex_none().text_color(t.dim)));
   }
 
   row({ w, i, g, tree }, t) {
