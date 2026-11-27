@@ -44,18 +44,20 @@ Needs Herdr (built against 0.1.18) and `python3`. From this directory:
 
 ```sh
 python3 install.py
-herdr-app do layout.switch '{"name":"spaces-badges"}'
+herdr-app do layout.switch '{"name":"custom"}'
 ```
 
 The installer copies the mod to `~/.config/herdr-app/mods/spaces-badges/`,
-checks it, and writes `layouts/spaces-badges.json` from **the layout you are
-using**, so a setup with the Tibia Agents panel keeps it. Use `--base main` for
-the plain layout, or `--base <name>` for another one. Whatever it replaces is
-saved under `~/.config/herdr-app/backups/`.
+checks it, and writes `layouts/custom.json` from **the layout you are using**,
+changing only its Spaces block. With the Tibia layout in use, `custom` ends up
+as this mod's Spaces list plus the `agents-tibia` panel; the shipped `main`
+layout is never written, so it keeps the stock Spaces and Agents panels. Use
+`--base main` for a stock-agents `custom`, or `--base <name>` for another
+layout. Whatever it replaces is saved under `~/.config/herdr-app/backups/`.
 
-A later run starts from the `spaces-badges` layout itself. After a Herdr upgrade
-that changes a shipped layout, pass its name: `python3 install.py --base tibia`
-or `--base main`. To go back, switch to your previous layout
+A later run starts from the `custom` layout itself. After a Herdr upgrade that
+changes a shipped layout, pass its name: `python3 install.py --base tibia` or
+`--base main`. To go back, switch to your previous layout
 (`herdr-app do layout.switch '{"name":"tibia"}'`).
 
 ## Customize

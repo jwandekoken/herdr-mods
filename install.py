@@ -2,7 +2,7 @@
 """Install or update the Space Badges sidebar in this computer's Herdr app.
 
 Copies mods/spaces-badges into the Herdr home, checks it, and writes the
-`spaces-badges` layout: the layout in use (or another one, with --base) with
+`custom` layout: the layout in use (or another one, with --base) with
 its Spaces block set to this mod. Whatever it replaces is backed up first.
 It needs only the Python standard library and `herdr-app`.
 """
@@ -16,7 +16,7 @@ import subprocess
 from tempfile import NamedTemporaryFile
 
 MOD = "spaces-badges"
-LAYOUT = "spaces-badges"
+LAYOUT = "custom"
 SOURCE = Path(__file__).resolve().parent / "mods" / MOD
 # Herdr writes these beside a mod's code; they are not part of the mod.
 GENERATED = {"gpui-kit.d.ts", "jsconfig.json"}
