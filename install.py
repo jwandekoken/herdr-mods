@@ -29,9 +29,17 @@ def tibia_layout(main):
     """The shipped layout with the mod in place of its Agents block."""
     layout = json.loads(main.read_text())
     matches = [block for block in walk(layout) if block.get("id") == "agents"]
-    if len(matches) != 1 or matches[0].get("content", {}).get("mod") != "agents":
+    if len(matches) != 1:
         raise SystemExit("The shipped Agents block changed. Inspect main.json before installing.")
-    matches[0]["content"]["mod"] = MOD
+    content = matches[0].get("content", {})
+    props = content.get("props", {})
+    if content.get("mod") == "sheet-side" and props.get("part") == "agents":
+        del props["part"]
+        if not props:
+            del content["props"]
+    elif content.get("mod") != "agents":
+        raise SystemExit("The shipped Agents block changed. Inspect main.json before installing.")
+    content["mod"] = MOD
     return layout
 
 

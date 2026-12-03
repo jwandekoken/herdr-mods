@@ -56,8 +56,9 @@ the terminal closes. The narrow sidebar shows no marks.
 
 ## Install or update
 
-Needs Herdr (built against 0.1.18), started at least once, and `python3`. The
-sprites are included. From this directory:
+Needs Herdr, started at least once, and `python3`. The installer supports
+the 0.1.19 stock layout and the earlier standalone Agents panel. The sprites
+are included. From this directory:
 
 ```sh
 python3 install.py
@@ -71,7 +72,11 @@ your shipped `main` layout. It saves any mod and layout it replaces under
 Herdr upgrade.
 
 `layouts/tibia.json` is rebuilt each time, so reapply any changes you made to
-it. For another Herdr home, pass `--home`.
+it. If you also use Spaces Badges, rebuild its `custom` layout with
+`--base tibia` afterward. In the 0.1.19 layout, Settings › Look › Helpers
+sets the default. Each agent's fold choice is remembered, and helpers that
+need attention are always shown inside their agent's row. For another Herdr
+home, pass `--home`.
 
 To go back: `herdr-app do layout.switch '{"name":"main"}'`.
 

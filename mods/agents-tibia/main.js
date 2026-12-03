@@ -2,7 +2,7 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, exec, notify } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, layoutOptions, checking, hc, exec, notify } from "herdr";
 import { LOOT } from "./loot.js";
 import { MONSTERS, SORCERER, DRUID, PALADIN } from "./fights.js";
 import { OUTFITS, RETRO } from "./outfits.js";
@@ -22,7 +22,13 @@ const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
 // To the rail (on macOS wide enough for the traffic lights), or back to the width it had.
 function toggleSidebar() {
-  const width = find(layout(), "sidebar")?.size?.px;
+  const root = layout();
+  if (find(root, "sidebar-top")?.content?.mod === "sheet-side") {
+    const width = shared(JSON.stringify(["sidebar.width", shared("layout")]));
+    run("layout.resize", { id: "sidebar", px: typeof width === "number" && width >= 160 ? width : 268 });
+    return;
+  }
+  const width = find(root, "sidebar")?.size?.px;
   if (!narrow()) setShared("sidebar.width", width);
   // Mods edited before the rail went by width still read the flag.
   setShared("sidebar.collapsed", !narrow());
@@ -143,6 +149,13 @@ const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 
+function helperChoices() {
+  try {
+    const value = JSON.parse(localStorage.getItem("helpers.folded") ?? "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch { return {}; }
+}
+
 function duration(ms) {
   const m = Math.floor(ms / 60000);
   if (m < 1) return "<1m";
@@ -176,7 +189,51 @@ export default class Agents extends View {
     if (!Array.isArray(this.pendingPins)) this.pendingPins = [];
     if (!this.pendingPins.length) localStorage.removeItem("pins");
     this.migratingPins = new Set();
-    cx.timer.every(30000, (cx) => cx.notify());
+    this.pinRequests = new Map();
+    this.writingPins = new Set();
+    if (!checking()) cx.timer.every(30000, cx => { if (window()?.visible && agents().length) cx.notify(); });
+  }
+
+  togglePin(agent, cx) {
+    const request = this.pinRequests.get(agent.address);
+    this.writePin(agent.address, !(request?.visible ? request.pinned : agent.pinned), cx);
+  }
+
+  writePin(address, pinned, cx) {
+    const request = { pinned, accepted: false, visible: true };
+    this.pinRequests.set(address, request);
+    this.hovered = null;
+    cx.notify();
+    // The feedback can expire while an older request still holds up this one.
+    cx.timer.after(4000, cx => {
+      if (this.pinRequests.get(address) !== request) return;
+      request.visible = false;
+      if (request.accepted) this.pinRequests.delete(address);
+      cx.notify();
+    });
+
+    // Use the same core label as terminal.pin, with a result we can check.
+    // Serialize clicks on one row so a slow pin cannot overwrite a newer unpin.
+    if (this.writingPins.has(address)) return;
+    this.writingPins.add(address);
+    cx.spawn(async cx => {
+      try {
+        for (let next = this.pinRequests.get(address); next; next = this.pinRequests.get(address)) {
+          let accepted = false;
+          try {
+            const result = await hc(["label", address, `herdr.pinned=${next.pinned ? "1" : ""}`]);
+            accepted = result.code === 0;
+          } catch {}
+          if (this.pinRequests.get(address) !== next) continue;
+          if (accepted && next.visible) next.accepted = true;
+          else this.pinRequests.delete(address);
+          cx.notify();
+          break;
+        }
+      } finally {
+        this.writingPins.delete(address);
+      }
+    });
   }
 
   // Stamps agents whose state changed. Done and idle count as one: looking at a
@@ -196,6 +253,12 @@ export default class Agents extends View {
     // Gone and old: the list alone is empty right after a start.
     const listed = new Set(list.map((a) => a.address));
     for (const [k, c] of Object.entries(this.changed)) if (!listed.has(k) && now - c.at > 30 * 86400000) delete this.changed[k];
+    const choices = helperChoices();
+    const stale = Object.keys(choices).filter(address => !listed.has(address) && !Object.hasOwn(this.changed, address));
+    if (stale.length) {
+      for (const address of stale) delete choices[address];
+      localStorage.setItem("helpers.folded", JSON.stringify(choices));
+    }
     localStorage.setItem("changed", JSON.stringify(this.changed));
   }
 
@@ -610,10 +673,21 @@ export default class Agents extends View {
     for (const animation of Object.values(this.animations)) animation.drawn = false;
     const collapsed = narrow();
     const sort = sortOf();
-    let list = agents();
+    let list = agents().map(agent => {
+      const request = this.pinRequests.get(agent.address);
+      if (!request?.visible) return agent;
+      if (request.accepted && agent.pinned === request.pinned) {
+        this.pinRequests.delete(agent.address);
+        return agent;
+      }
+      return { ...agent, pinned: request.pinned };
+    });
+    const agentCount = list.length;
+    const stockSidebar = find(layout(), "sidebar-top")?.content?.mod === "sheet-side";
+    const needs = sort.id === "grouped" ? list.filter(a => a.status === "blocked").length : 0;
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
-    this.migratePins(all);
+    if (!checking()) this.migratePins(all);
     const marks = new Map(all.map((x) => [x.address, markOf(x)]));
     const shown = focused()?.agent;
     const now = Date.now();
@@ -635,10 +709,22 @@ export default class Agents extends View {
     list = [...pinned, ...rest];
     setAgentOrder(list.map((a) => a.address));
 
+    const choices = helperChoices();
+    const defaultFolded = layoutOptions().helpers === "folded";
+    const helpersFolded = (a, subs) => (choices[a.address] ?? defaultFolded)
+      && !subs.some(s => kidStatus(s.t, this.listed) === "blocked");
+    const toggleHelpers = (a, subs, cx) => {
+      if (subs.some(s => kidStatus(s.t, this.listed) === "blocked")) return;
+      localStorage.setItem("helpers.folded", JSON.stringify({
+        ...helperChoices(), [a.address]: !helpersFolded(a, subs),
+      }));
+      cx.notify();
+    };
+
     const withKids = (a, i) => {
       const subs = collapsed ? [] : this.tree(all, a.address);
       const r = row(a, i, subs);
-      if (this.folded.has(a.address)) return [r];
+      if (helpersFolded(a, subs)) return [r];
       return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
     };
 
@@ -646,7 +732,7 @@ export default class Agents extends View {
     const fold = (a, subs) => {
       const sts = subs.map((s) => kidStatus(s.t, this.listed));
       const top = sts.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
-      const open = !this.folded.has(a.address);
+      const open = !helpersFolded(a, subs);
       return div()
         .id(`fold-${a.address}`)
         .h(18)
@@ -661,8 +747,7 @@ export default class Agents extends View {
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
         .on_click((_e, cx) => {
           cx.stop_propagation();
-          open ? this.folded.add(a.address) : this.folded.delete(a.address);
-          cx.notify();
+          toggleHelpers(a, subs, cx);
         })
         .child(svg(`mods/workspace-chrome/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none())
         .when(!open, (el) => el.child(String(subs.length)));
@@ -723,7 +808,7 @@ export default class Agents extends View {
         .tooltip(isPinned ? "Unpin" : "Pin to the top")
         .on_click((_e, cx) => {
           cx.stop_propagation();
-          run("terminal.pin", { terminal: a.address, pinned: !isPinned });
+          this.togglePin(a, cx);
           // The row moves away from under the pointer, and no hover-out comes.
           this.hovered = null;
           cx.notify();
@@ -754,8 +839,7 @@ export default class Agents extends View {
         .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
           .when(subs.length > 0, el => el.on_click((_e, cx) => {
             cx.stop_propagation();
-            this.folded.has(a.address) ? this.folded.delete(a.address) : this.folded.add(a.address);
-            cx.notify();
+            toggleHelpers(a, subs, cx);
           })).child(pic)))
         // Closer to the icon and the name than the row's other parts.
         .when(Boolean(marked), el => el.child(div().flex_none().mx(-3).child(mark(marked))))
@@ -821,8 +905,7 @@ export default class Agents extends View {
       .size_full()
       .min_h(0)
       .bg(t.chrome)
-      .border_t(1)
-      .border_color(t.border)
+      .when(!stockSidebar, el => el.border_t(1).border_color(t.border))
       .text_size(13)
       .when(!collapsed, (el) =>
         el.child(
@@ -834,7 +917,10 @@ export default class Agents extends View {
             .flex_none()
             .items_center()
             .justify_between()
-            .child(div().text_size(11.5).font_medium().text_color(t.dim).child("Agents"))
+            .child(h_flex().gap(6).items_center().text_size(11.5).font_medium().text_color(t.dim).child("Agents")
+              .when(stockSidebar && agentCount > 0, el => el.child(div().child(String(agentCount))))
+              .when(stockSidebar && needs > 0, el => el.child(div().text_color(t.blocked)
+                .child(`${needs} ${needs === 1 ? "needs" : "need"} you`))))
             .child(h_flex()
               .gap(8)
               .items_center()
