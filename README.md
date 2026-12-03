@@ -33,14 +33,14 @@ and only appears while an editor is open in that space.
 - Hover a badge for a tooltip such as `3 tabs · 8 panes (2 · 1 · 5) · 2 agents · nvim`.
 - Rows with none keep their usual width: no gap is reserved (the same rule the
   marks follow in Tibia Agents).
-- **The narrow rail is unchanged.** At 32 px there is no room for badges next to
-  the index and the status dot. Widen the sidebar to see counts and editors.
+- **The narrow rail omits badges.** Widen the sidebar to see counts and editors.
 - On a machine that is away, agent and editor badges hide until it reconnects,
   because `panes()` has nothing live for it.
 
 ## Install or update
 
-Needs Herdr (built against 0.1.18) and `python3`. From this directory:
+Needs Herdr and `python3`. The installer supports the 0.1.19 stock layout
+and the earlier standalone Spaces panel. From this directory:
 
 ```sh
 python3 install.py
@@ -55,9 +55,10 @@ layout is never written, so it keeps the stock Spaces and Agents panels. Use
 `--base main` for a stock-agents `custom`, or `--base <name>` for another
 layout. Whatever it replaces is saved under `~/.config/herdr-app/backups/`.
 
-A later run starts from the `custom` layout itself. After a Herdr upgrade that
-changes a shipped layout, pass its name: `python3 install.py --base tibia` or
-`--base main`. To go back, switch to your previous layout
+A later run starts from the `custom` layout itself. To pick up a new stock
+layout with both mods, rebuild `tibia` with the Tibia Agents installer first,
+then run `python3 install.py --base tibia` here. In the 0.1.19 layout, choose
+dots or letter and emoji avatars under Settings › Look › Space marks. To go back, switch to your previous layout
 (`herdr-app do layout.switch '{"name":"tibia"}'`).
 
 ## Customize

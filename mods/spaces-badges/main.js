@@ -5,9 +5,9 @@
 // and whether an editor is open.
 // Click to switch, right-click for its menu, drag to reorder.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { agents, spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+import { agents, spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, layoutOptions, checking } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -21,11 +21,19 @@ function find(node, id) {
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
-// Where a space is now: its first terminal's live folder, else where it was made.
-// `ps`: panes(), read once by the caller (each read copies every pane).
-function place(s, ps) {
-  const tabs = new Set((s.tabs ?? []).map((c) => c.id));
-  return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
+// Treat the first live folder in pane order as the space's current folder.
+function spaceLocations(sp, ps) {
+  const spaceByTab = new Map();
+  const cwdBySpace = new Map();
+  for (const space of sp) for (const tab of space.tabs ?? []) spaceByTab.set(tab.id, space.id);
+  for (const pane of ps) {
+    const id = spaceByTab.get(pane.tab);
+    if (id && pane.cwd && !cwdBySpace.has(id)) cwdBySpace.set(id, pane.cwd);
+  }
+  const at = Object.fromEntries(sp.map(space => [
+    space.id, JSON.stringify([space.machine ?? null, cwdBySpace.get(space.id) ?? space.folder]),
+  ]));
+  return { at, spaceByTab };
 }
 const rowHeight = ({ tree }) => (tree ? 28 : 30);
 const RAIL_CELL = 32;
@@ -33,7 +41,6 @@ const RAIL_CELL = 32;
 // stays readable instead of turning into an ellipsis next to a long branch.
 const SIDE_MIN = 48;
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
-const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // A repo's name from its git folder: the folder holding .git, a bare repo's own
 // name, or the folder holding a hidden bare repo (<project>/.bare).
@@ -109,10 +116,11 @@ export default class Spaces extends View {
       for (const state of Object.values(this.reconnecting)) state.busy = false;
     } catch { this.reconnecting = {}; }
     try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
+    if (checking()) return;
     this.refreshMachines(cx);
-    cx.timer.every(15000, cx => this.refreshMachines(cx));
+    cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
     // Refresh only when the refs could have changed (see `due`).
-    cx.timer.every(250, (cx) => this.checkNew(cx));
+    cx.timer.every(250, cx => { if (window()?.visible) this.checkNew(cx); });
   }
 
   checkNew(cx) {
@@ -129,8 +137,7 @@ export default class Spaces extends View {
   // a machine that is back, and repos in view whose fallback is due.
   due(now, sp, ps) {
     // Moved there: what it knew of that place may be old.
-    const at = {};
-    for (const s of sp) at[s.id] = where(s, ps);
+    const { at, spaceByTab } = spaceLocations(sp, ps);
     const keys = new Set(Object.values(at).filter((k) => JSON.parse(k)[1]));
     for (const k of Object.keys(this.git)) if (!keys.has(k)) {
       delete this.git[k];
@@ -145,13 +152,12 @@ export default class Spaces extends View {
     const due = new Set([...keys].filter((k) => !(k in this.git)));
     for (const [id, k] of Object.entries(at)) if (this.at[id] && this.at[id] !== k && keys.has(k)) due.add(k);
     this.at = at;
-    const spaceOf = {};
-    for (const s of sp) for (const t of s.tabs ?? []) spaceOf[t.id] = s;
     const busy = {};
     for (const p of ps) {
-      if (!p.terminal || !spaceOf[p.tab]) continue;
+      const space = spaceByTab.get(p.tab);
+      if (!p.terminal || !space) continue;
       busy[p.pane] = p.status === "working" || !(p.program?.shell || p.program?.agent);
-      if (this.busy[p.pane] && !busy[p.pane]) this.sameRepo(at[spaceOf[p.tab].id], keys).forEach((k) => due.add(k));
+      if (this.busy[p.pane] && !busy[p.pane]) this.sameRepo(at[space], keys).forEach((k) => due.add(k));
     }
     this.busy = busy;
     for (const m of machines()) {
@@ -309,7 +315,11 @@ export default class Spaces extends View {
 
   menu(w) {
     // A popup is as tall as its items; height is only the most.
-    openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
+    if (find(layout(), "sidebar-top")?.content?.mod === "sheet-side") {
+      openOverlay({ mod: "sheet-side", kind: "popup", width: 216, height: 260, props: { menu: "space", space: w.id } });
+    } else {
+      openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
+    }
   }
 
   orderingDue(now) {
@@ -345,9 +355,11 @@ export default class Spaces extends View {
   ordered() {
     const sp = spaces(), ps = panes();
     this.readPanels(sp, ps);
-    const ready = (w) => this.shown.has(w.id) || where(w, ps) in this.git || Date.now() - (this.born[w.id] ??= Date.now()) > 1500;
+    const { at } = spaceLocations(sp, ps);
+    const now = Date.now();
+    const ready = w => this.shown.has(w.id) || at[w.id] in this.git || now - (this.born[w.id] ??= now) > 1500;
     for (const w of sp) if (!this.shown.has(w.id) && ready(w)) this.shown.add(w.id);
-    const list = sp.map((w, i) => ({ w, i, g: this.git[where(w, ps)] ?? null }));
+    const list = sp.map((w, i) => ({ w, i, g: this.git[at[w.id]] ?? null }));
     const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
     const nested = (r) => r.g?.linked && mains.has(r.g.repo);
     const out = [];
@@ -538,7 +550,8 @@ export default class Spaces extends View {
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
     const colors = shared("space.colors") ?? {};
     const color = colors[w.id] ?? "ansi6";
-    const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
+    const dots = layoutOptions().space_marks === "color";
+    const fill = color.startsWith("#") ? color : (dots ? t[color] : MARK[color] ?? t[color]);
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -584,7 +597,9 @@ export default class Spaces extends View {
           .gap(9)
           .items_center()
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name))))
+          .when(!tree && dots, el => el.child(h_flex().size(18).flex_none().items_center().justify_center()
+            .child(div().size(8).rounded_full().bg(fill))))
+          .when(!tree && !dots, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1())
           .when(Boolean(badge), (el) => el.child(badge)),
@@ -592,6 +607,15 @@ export default class Spaces extends View {
   }
 
   compact({ w, i }, t) {
+    const mode = layoutOptions().space_marks;
+    const color = shared("space.colors")?.[w.id] ?? "ansi6";
+    const fill = color.startsWith("#") ? color : mode === "letter" ? (MARK[color] ?? t[color]) : t[color];
+    const mark = mode === "letter"
+      ? h_flex().size(18).rounded(5).bg(fill).items_center().justify_center()
+        .text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name))
+      : mode === "color"
+        ? div().size(10).rounded_full().bg(fill)
+        : div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1));
     return railCell(h_flex()
       .id(`space-${w.id}`)
       .relative()
@@ -603,13 +627,17 @@ export default class Spaces extends View {
       .when(w.active, (el) => el.bg(t.selected))
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click(() => run("space.select", { id: w.id }))
-      .child(div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1)))
+      .tooltip(w.name)
+      .child(mark)
       .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
   render() {
     const t = theme();
     const collapsed = narrow();
+    // On macOS the stock top bar makes room for window controls. Search sits under it.
+    const searchRow = !collapsed && window()?.platform === "macos" && !window()?.fullscreen
+      && find(layout(), "sidebar-top")?.content?.mod === "sheet-side";
     const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();
     const ids = new Set(sp.map(p => p.id));
@@ -631,6 +659,12 @@ export default class Spaces extends View {
       if (this.activeAt >= 0) this.scroll.scroll_to_item(this.activeAt);
     }
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
+      .when(searchRow, el => el.child(h_flex().flex_none().px(8)
+        .child(h_flex().id("spaces-badges-search").h(28).flex_1().min_w(0).items_center().px(9).gap(8)
+          .rounded(7).bg(t.hover).text_color(t.dim).cursor_pointer()
+          .hover(s => s.bg(t.selected).text_color(t.foreground)).on_click(() => run("app.palette"))
+          .child(image("frame/welcome/herdr.png").size(16).rounded(4).flex_none())
+          .child(div().truncate().text_size(12.5).child("Search or run")))))
       .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
         .when(!collapsed, el => el.child("Spaces"))

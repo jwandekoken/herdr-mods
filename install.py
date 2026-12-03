@@ -33,9 +33,25 @@ def walk(block):
 def space_block(layout):
     """The layout's one Spaces block, still showing the shipped mod or this one."""
     matches = [block for block in walk(layout) if block.get("id") == "spaces"]
-    if len(matches) != 1 or matches[0].get("content", {}).get("mod") not in ("spaces", MOD):
+    if len(matches) != 1:
         raise SystemExit("The Spaces block changed. Inspect the base layout before installing.")
     return matches[0]
+
+
+def badges_layout(layout):
+    content = space_block(layout).get("content", {})
+    props = content.get("props", {})
+    if content.get("mod") == "sheet-side" and props.get("part") == "spaces":
+        del props["part"]
+        if not props:
+            del content["props"]
+        marks = layout.get("options", {}).get("space_marks", {})
+        if any(choice.get("value") == "letter" for choice in marks.get("choices", [])):
+            marks["default"] = "letter"
+    elif content.get("mod") not in ("spaces", MOD):
+        raise SystemExit("The Spaces block changed. Inspect the base layout before installing.")
+    content["mod"] = MOD
+    return layout
 
 
 def current_layout(home):
@@ -77,8 +93,7 @@ def main():
     if not base_file.is_file():
         raise SystemExit(f"{base_file} is missing. Start Herdr once, or pass a shipped --base.")
     # Fail on a changed layout before anything is written.
-    layout = json.loads(base_file.read_text())
-    space_block(layout)["content"]["mod"] = MOD
+    layout = badges_layout(json.loads(base_file.read_text()))
 
     # Checked here, so a broken copy never replaces a working one.
     subprocess.run(["herdr-app", "check", str(SOURCE)], check=True)
