@@ -1,9 +1,9 @@
-// Go to a terminal by its hc address. Opens as a popup (ctrl+shift+g after
-// install-terminal-ids.py). Lists every live herdr-core terminal: ● open (it
-// has a pane in the app), ○ not open. Type an ID such as t7m or macbook/t11d,
-// ↑/↓ and Enter to go, Esc to leave. Enter on one that isn't open gives it a
-// tab: in the space it was last in, else a space showing its folder, else a
-// new space in its folder (on its machine).
+// Go to a terminal by its hc address: the popup view of the terminal-ids mod
+// (main.js picks it when opened as an overlay). Lists every live herdr-core
+// terminal: ● open (it has a pane in the app), ○ not open. Type an ID such as
+// t7m or macbook/t11d, ↑/↓ and Enter to go, Esc to leave. Enter on one that
+// isn't open gives it a tab: in the space it was last in, else a space showing
+// its folder, else a new space in its folder (on its machine).
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
@@ -103,9 +103,10 @@ export default class TerminalFinder extends View {
     });
     this.input.on("submit", (_e, cx) => this.go(this.rows()[this.at], cx));
     this.input.focus();
-    cx.timer.after(600, () => this.input.focus());
     this.handle = cx.focus_handle();
     this.lastIn = new Map();
+    if (checking()) return;
+    cx.timer.after(600, () => this.input.focus());
     cx.spawn(async (cx) => {
       try {
         const r = await hc(["ls", "--json"]);
@@ -116,7 +117,7 @@ export default class TerminalFinder extends View {
     });
   }
 
-  close() {
+  dismiss() {
     closeOverlay(props().overlay);
   }
 
@@ -133,13 +134,13 @@ export default class TerminalFinder extends View {
   go(e, cx) {
     if (!e || this.busy) return;
     if (e.open) {
-      this.close();
+      this.dismiss();
       run("pane.focus", { terminal: e.address });
       return;
     }
     const space = homeSpace(e);
     if (space) {
-      this.close();
+      this.dismiss();
       run("space.select", { id: space.id });
       run("terminal.keep", { terminal: e.address, place: "tab" });
       return;
@@ -149,7 +150,6 @@ export default class TerminalFinder extends View {
     cx?.notify();
     cx?.spawn(async (cx) => {
       try {
-        if (checking()) return;
         const args = { folder: e.cwd ?? "", machine: machineOf(e.address) ?? "", focus: true };
         const r = await exec("herdr-app", ["do", "space.new", JSON.stringify(args)]);
         const made = JSON.parse(r.stdout || "{}");
@@ -157,7 +157,7 @@ export default class TerminalFinder extends View {
         run("terminal.keep", { terminal: e.address, place: "tab" });
         for (let i = 0; i < 50 && !isOpen(e.address); i++) await wait(cx, 100);
         if (isOpen(e.address)) run("tab.close", { id: made.tab, confirmed: true });
-        this.close();
+        this.dismiss();
       } catch (err) {
         this.busy = null;
         this.error = `Couldn't open ${e.address}: ${String(err?.message ?? err).trim()}`;
@@ -215,7 +215,7 @@ export default class TerminalFinder extends View {
       .bg(t.popover)
       .text_size(13)
       .on_key_down((e, cx) => {
-        if (e.key === "escape") return this.close();
+        if (e.key === "escape") return this.dismiss();
         if (e.key === "down") move(1, cx);
         else if (e.key === "up") move(-1, cx);
         else return;
@@ -224,9 +224,9 @@ export default class TerminalFinder extends View {
       .child(h_flex().items_center()
         .child(div().flex_1().text_size(15).font_semibold().text_color(t.foreground).child("Go to terminal"))
         .child(div().id("tf-esc").px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer()
-          .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => this.close()).child("Esc")))
+          .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => this.dismiss()).child("Esc")))
       .child(h_flex().h(36).flex_none().px(10).gap(8).items_center().rounded(9).border_1().border_color(t.accent).bg(t.background)
-        .child(svg("mods/workspace-chrome/search.svg").size(15).text_color(t.dim))
+        .child(svg("mods/terminal-ids/search.svg").size(15).text_color(t.dim))
         .child(Input.new(this.input).flex_1().h_full().text_size(12.8).text_color(t.foreground)))
       .when(Boolean(this.busy || this.error), (el) => el.child(div().px(4).text_size(12)
         .text_color(this.error ? t.blocked : t.muted).child(this.error ?? this.busy)))

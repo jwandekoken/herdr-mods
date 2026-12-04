@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "title": "Terminal IDs",
+  "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 640, "height": 0.8 },
+  "palette": [{ "title": "Go to terminal", "command": "mod.open", "args": { "name": "terminal-ids" }, "words": "terminal id hc address find" }]
+}
