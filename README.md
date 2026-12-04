@@ -6,7 +6,7 @@ Mods for the Herdr desktop app. Each has its own installer.
 | --- | --- | --- |
 | [Space Badges](docs/space-badges/README.md) | Adds tab and pane counts, agent activity, and editor indicators to the Spaces sidebar. | `python3 install-space-badges.py` |
 | [Tibia Agents](docs/tibia-agents/README.md) | Shows agent activity as animated Tibia scenes in the Agents sidebar. | `python3 install-tibia-agents.py` |
-| [Terminal IDs](docs/terminal-ids.md) | Shows copyable `hc` addresses in terminal pane headers. | `python3 install-terminal-ids.py` |
+| [Terminal IDs](docs/terminal-ids.md) | Shows copyable `hc` addresses in terminal pane headers, and goes to a terminal by its address with `ctrl+shift+g`. | `python3 install-terminal-ids.py` |
 
 ## Install all three in one layout
 

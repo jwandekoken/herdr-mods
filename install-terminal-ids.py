@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Add copyable hc addresses to Sheet pane headers in a personal layout."""
+"""Add copyable hc addresses to Sheet pane headers in a personal layout,
+and a popup (ctrl+shift+g) that goes to a terminal by its address."""
 
 import argparse
 from datetime import datetime
@@ -13,6 +14,12 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 SHEET_PANE = "sheet-pane"
 TERMINAL_ID_PANE = "sheet-pane-terminal-ids"
+FINDER = "terminal-finder"
+FINDER_SOURCE = Path(__file__).resolve().parent / "mods" / FINDER
+FINDER_KEY = "ctrl-shift-g"
+FINDER_COMMAND = f"mod.open:{FINDER}"
+# Herdr writes these beside a mod's code; they are not part of the mod.
+GENERATED = ("gpui-kit.d.ts", "jsconfig.json")
 
 
 def replace(source, before, after):
@@ -82,11 +89,24 @@ def build_mod(stage, home):
     return target
 
 
-def write_layout(path, layout):
+def write_json(path, value):
     with NamedTemporaryFile(mode="w", dir=path.parent, prefix=".terminal-ids-", delete=False) as out:
-        json.dump(layout, out, ensure_ascii=False, indent=2)
+        json.dump(value, out, ensure_ascii=False, indent=2)
         out.write("\n")
     Path(out.name).replace(path)
+
+
+def bind_finder(keys):
+    """Bind the finder's key, refusing to take it from anything else."""
+    for scope, bindings in keys.items():
+        bound = bindings.get(FINDER_KEY) if isinstance(bindings, dict) else None
+        if bound not in (None, FINDER_COMMAND):
+            raise ValueError(f"{FINDER_KEY} is already bound to {bound!r} in keys.json ({scope}); free it first")
+    global_keys = keys.setdefault("global", {})
+    if global_keys.get(FINDER_KEY) == FINDER_COMMAND:
+        return False
+    global_keys[FINDER_KEY] = FINDER_COMMAND
+    return True
 
 
 def install(home, name):
@@ -95,19 +115,33 @@ def install(home, name):
     path = home / "layouts" / f"{name}.json"
     layout = json.loads(path.read_text())
     update_layout(layout)
+    keys_path = home / "keys.json"
+    keys = json.loads(keys_path.read_text()) if keys_path.exists() else {}
+    # Fail on a taken key before anything is written.
+    keys_changed = bind_finder(keys)
     env = dict(os.environ, HERDR_APP_HOME=str(home))
     with TemporaryDirectory(prefix="herdr-terminal-ids-") as temp:
-        mod = build_mod(Path(temp), home)
-        subprocess.run(["herdr-app", "check", str(mod)], env=env, check=True)
+        stage = Path(temp)
+        mod = build_mod(stage, home)
+        finder = stage / FINDER
+        shutil.copytree(FINDER_SOURCE, finder, ignore=shutil.ignore_patterns(*GENERATED, ".DS_Store"))
+        # Checked here, so a broken copy never replaces a working one.
+        for checked in (mod, finder):
+            subprocess.run(["herdr-app", "check", str(checked)], env=env, check=True)
         backup = home / "backups" / datetime.now().strftime("terminal-ids-%Y%m%d-%H%M%S-%f")
         backup.mkdir(parents=True)
         shutil.copy2(path, backup / path.name)
-        target = home / "mods" / mod.name
-        if target.exists():
-            shutil.copytree(target, backup / target.name)
-        shutil.copytree(mod, target, dirs_exist_ok=True)
-        write_layout(path, layout)
-    print(f"Installed terminal IDs in the {name} layout. Backup: {backup}")
+        if keys_path.exists():
+            shutil.copy2(keys_path, backup / keys_path.name)
+        for built in (mod, finder):
+            target = home / "mods" / built.name
+            if target.exists():
+                shutil.copytree(target, backup / target.name)
+            shutil.copytree(built, target, dirs_exist_ok=True)
+        write_json(path, layout)
+        if keys_changed:
+            write_json(keys_path, keys)
+    print(f"Installed terminal IDs in the {name} layout. Press {FINDER_KEY} to go to a terminal by ID. Backup: {backup}")
 
 
 def main():
