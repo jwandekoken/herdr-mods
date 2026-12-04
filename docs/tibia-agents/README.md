@@ -61,7 +61,7 @@ the 0.1.19 stock layout and the earlier standalone Agents panel. The sprites
 are included. From this directory:
 
 ```sh
-python3 install.py
+python3 install-tibia-agents.py
 herdr-app do layout.switch '{"name":"tibia"}'
 ```
 
@@ -72,8 +72,7 @@ your shipped `main` layout. It saves any mod and layout it replaces under
 Herdr upgrade.
 
 `layouts/tibia.json` is rebuilt each time, so reapply any changes you made to
-it. If you also use Spaces Badges, rebuild its `custom` layout with
-`--base tibia` afterward. In the 0.1.19 layout, Settings › Look › Helpers
+it. If you also use Spaces Badges, run `python3 install-space-badges.py --base tibia` afterward. In the 0.1.19 layout, Settings › Look › Helpers
 sets the default. Each agent's fold choice is remembered, and helpers that
 need attention are always shown inside their agent's row. For another Herdr
 home, pass `--home`.
@@ -89,7 +88,7 @@ To offer other outfits, monsters, attacks, or loot, edit `outfits.js`,
 `fights.js`, or `loot.js` in `mods/agents-tibia/`, regenerate the sprites, and
 run the installer.
 
-See [panel internals](docs/panel.md) for the sprite layers, previewing every
+See [panel internals](panel.md) for the sprite layers, previewing every
 status with demo agents, platform notes, and Herdr upgrades.
 
 ## Regenerate the sprites
@@ -102,7 +101,7 @@ Needs Pillow, plus `Tibia.spr` and `Tibia.dat` of the extended 8.6 profile
 ```sh
 python3 tools/dump-dat-860.py     # once per client version
 python3 tools/tibia860.py         # writes mods/agents-tibia/sprites/
-python3 install.py
+python3 install-tibia-agents.py
 ```
 
 The VIP marks come from `tools/vip-icons.png` instead of the client files:

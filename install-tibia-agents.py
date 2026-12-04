@@ -57,7 +57,7 @@ def main():
     home = parser.parse_args().home
 
     if not (SOURCE / "sprites").is_dir():
-        raise SystemExit(f"No sprites in {SOURCE}. Generate them first; see README.md.")
+        raise SystemExit(f"No sprites in {SOURCE}. Generate them first; see docs/tibia-agents/README.md.")
     if not shutil.which("herdr-app"):
         raise SystemExit("herdr-app is not on PATH.")
     shipped = home / "layouts/main.json"

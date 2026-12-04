@@ -101,7 +101,7 @@ replaced by this mod. Colors and type come from the active theme.
 - Icons come from the shipped `workspace-chrome` mod.
 - Reaches no network and reads no files outside Herdr's mods. The one program it
   runs is `hc label`, to save a mark.
-  `install.py` and `tools/` run outside Herdr; the installer runs
+  `install-tibia-agents.py` and `tools/` run outside Herdr; the installer runs
   `herdr-app check`.
 - Art: PNGs made by `tools/tibia860.py` from the extended Tibia 8.6 client. Each
   scene is a stack of full-size transparent layers: character
@@ -126,14 +126,14 @@ replaced by this mod. Colors and type come from the active theme.
 - Right after a reload, images can be blank until they load.
 - `SPELL_STEPS`, `STRIKE_FRAMES`, and `SLEEP_FRAMES` in `main.js` must match the
   frames on disk.
-- `install.py` expects the shipped `main` layout to have exactly one block with
+- `install-tibia-agents.py` expects the shipped `main` layout to have exactly one block with
   id `agents` showing the `agents` mod, and stops otherwise. Upstream changes to
   the shipped mod need merging into `main.js` by hand.
 
 ## Done when
 
 - `herdr-app check mods/agents-tibia` passes.
-- `python3 install.py` writes the mod and `layouts/tibia.json`, and
+- `python3 install-tibia-agents.py` writes the mod and `layouts/tibia.json`, and
   `herdr-app status` shows no errors after switching to `tibia`.
 - Agents reporting `working`, `blocked`, `done`, and `idle` (OSC 7501) show
   their four scenes in priority headers and in grouped rows.

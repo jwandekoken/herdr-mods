@@ -1,11 +1,11 @@
 # Panel internals
 
-What each status looks like and does is in the [recipe](../RECIPE.md). This
+What each status looks like and does is in the [recipe](RECIPE.md). This
 page covers how the sprites are built and how to work on the panel.
 
 ## Sprites
 
-The [generator](../tools/tibia860.py) draws each outfit pose with all of its
+The [generator](../../tools/tibia860.py) draws each outfit pose with all of its
 addon layers, not just the base looktype, so the panel character wears the full
 outfit (for 130, the hat and the belt potion). It shades the outfit mask with
 gold hair (`#FFAA00`), an indigo top (`#3F3FCC`), brown trousers (`#B46337`),
@@ -44,17 +44,17 @@ combination:
 | Zzz | `sleep/<0–6>.png`, `sleep/still.png` | Idle: up to 26×28 px, left edge at x=30. Reuses the Working character. |
 
 Scene sizes and positions are constants at the top of
-[`tools/tibia860.py`](../tools/tibia860.py); frame timing is in `main.js`.
+[`tools/tibia860.py`](../../tools/tibia860.py); frame timing is in `main.js`.
 `SPELL_STEPS` there must match the generator's flight and hit steps,
 `STRIKE_FRAMES` use its four hit steps, and `SLEEP_FRAMES` match the phases of
 the sleep effect.
 
 ## Marks
 
-[`marks.js`](../mods/agents-tibia/marks.js) lists the VIP icons as
+[`marks.js`](../../mods/agents-tibia/marks.js) lists the VIP icons as
 `[id, name]`, in the order of `tools/vip-icons.png`: OTClient's
 `data/images/game/viplist/icons.png`, a blank cell and ten 12×12 icons.
-[`tools/vip-marks.py`](../tools/vip-marks.py) hardens each icon's edges, adds a
+[`tools/vip-marks.py`](../../tools/vip-marks.py) hardens each icon's edges, adds a
 1 px dark outline, and doubles it into `sprites/marks/`, with the macOS copies in `sprites/padded/marks/`.
 
 A mark is the terminal label `tibia.mark`, which the picker sets with
@@ -67,7 +67,7 @@ hc label <terminal> tibia.mark=star   # tibia.mark= removes it
 
 ## Outfits
 
-[`outfits.js`](../mods/agents-tibia/outfits.js) lists the picker's entries as
+[`outfits.js`](../../mods/agents-tibia/outfits.js) lists the picker's entries as
 `[name, male looktype, female looktype]`, in two tables: `OUTFITS`, and `RETRO`
 for the oldschool looks under their own label. The picker and the generator both
 read them. Add or remove a row, regenerate, and install; the popup grows with the
@@ -90,14 +90,14 @@ A paladin's shot count and blood pools last only until a reload too.
 
 ## Changing monsters and attacks
 
-In [`fights.js`](../mods/agents-tibia/fights.js), `MONSTERS` lists monsters as
+In [`fights.js`](../../mods/agents-tibia/fights.js), `MONSTERS` lists monsters as
 `[looktype, corpse item id]` pairs. `SORCERER`, `DRUID`, and `PALADIN` list
 `[missile id, hit effect id]` pairs, with each missile id in one pair only.
 Knights have no list: they always draw blood. A monster's corpse item ID is the
 `monster.corpse` value in its server definition (for example, TFS
-`data/monsters/`). [`loot.js`](../mods/agents-tibia/loot.js) lists the loot.
+`data/monsters/`). [`loot.js`](../../mods/agents-tibia/loot.js) lists the loot.
 After editing either file, regenerate and install, so the panel never names an
-image that has not been rendered (see the [README](../README.md)).
+image that has not been rendered (see the [README](README.md)).
 
 ## Previewing every status
 
@@ -143,7 +143,7 @@ demo's own scene.
 
 ## Herdr upgrades
 
-Start the upgraded app, run `python3 install.py` again, and switch to `tibia`.
+Start the upgraded app, run `python3 install-tibia-agents.py` again, and switch to `tibia`.
 `mods/agents-tibia/main.js` is a modified copy of the shipped
 `mods/agents/main.js` from Herdr 0.1.18: merge upstream changes into it by hand,
 then verify the priority headers, grouped rows, and rail.
