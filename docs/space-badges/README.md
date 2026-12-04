@@ -43,7 +43,7 @@ Needs Herdr and `python3`. The installer supports the 0.1.19 stock layout
 and the earlier standalone Spaces panel. From this directory:
 
 ```sh
-python3 install.py
+python3 install-space-badges.py
 herdr-app do layout.switch '{"name":"custom"}'
 ```
 
@@ -56,8 +56,8 @@ layout is never written, so it keeps the stock Spaces and Agents panels. Use
 layout. Whatever it replaces is saved under `~/.config/herdr-app/backups/`.
 
 A later run starts from the `custom` layout itself. To pick up a new stock
-layout with both mods, rebuild `tibia` with the Tibia Agents installer first,
-then run `python3 install.py --base tibia` here. In the 0.1.19 layout, choose
+layout with both mods, rebuild `tibia` with `python3 install-tibia-agents.py` first,
+then run `python3 install-space-badges.py --base tibia` here. In the 0.1.19 layout, choose
 dots or letter and emoji avatars under Settings › Look › Space marks. To go back, switch to your previous layout
 (`herdr-app do layout.switch '{"name":"tibia"}'`).
 
