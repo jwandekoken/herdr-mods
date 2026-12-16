@@ -37,6 +37,19 @@ and only appears while an editor is open in that space.
 - On a machine that is away, agent and editor badges hide until it reconnects,
   because `panes()` has nothing live for it.
 
+## Close several spaces at once
+
+- **Shift+click** a space to select everything from the last one you clicked to
+  it, in the order shown. **Ctrl+click** (Cmd on macOS) adds or removes one.
+  Neither switches spaces.
+- While something is selected, the header shows `5 selected`, **Close** and
+  **Cancel**. Close asks once for all of them and says how many agents are still
+  working or waiting for you.
+- A normal click clears the selection and switches space. Right-click still acts
+  on one space.
+- Folding a machine drops its spaces from the selection. The narrow rail has no
+  selection.
+
 ## Install or update
 
 Needs Herdr and `python3`. The installer supports the 0.1.19 stock layout

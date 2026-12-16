@@ -3,7 +3,8 @@
 // its first terminal is in now, only where unusual: branch, ahead/behind. At the
 // end of the row, how many tabs and panes it has, how many agents work there,
 // and whether an editor is open.
-// Click to switch, right-click for its menu, drag to reorder.
+// Click to switch, right-click for its menu, drag to reorder. Shift+click and
+// Ctrl+click (Cmd on macOS) select several, to close them together.
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -107,6 +108,10 @@ export default class Spaces extends View {
     this.born = {};
     this.pressed = null;
     this.over = null;
+    this.selected = new Set(); // spaces picked to close together
+    this.anchor = null; // where a Shift+click range starts: the last space clicked
+    this.confirming = false; // the bar is asking before it closes them
+    this.drawn = []; // the spaces listed now, top to bottom (a folded machine's are not)
     this.scroll = ScrollHandle.new(); // the list's position: the active space is brought into view through it
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = [];
@@ -322,6 +327,62 @@ export default class Spaces extends View {
     }
   }
 
+  // Shift: everything from the last space clicked to this one, as listed.
+  // Otherwise: add this one, or take it out.
+  pick(id, range) {
+    this.confirming = false;
+    if (!range) {
+      if (!this.selected.delete(id)) this.selected.add(id);
+      this.anchor = id;
+      return;
+    }
+    const start = [this.anchor, spaces().find(s => s.active)?.id, id].find(a => this.drawn.includes(a));
+    const [from, to] = [this.drawn.indexOf(start), this.drawn.indexOf(id)].sort((a, b) => a - b);
+    this.selected = new Set(this.drawn.slice(from, to + 1));
+    this.anchor = start;
+  }
+
+  clearSelection() {
+    this.selected.clear();
+    this.confirming = false;
+  }
+
+  closeSelected() {
+    const ids = [...this.selected];
+    this.clearSelection();
+    // The shown space last, so Herdr doesn't move through the others on the way.
+    const active = spaces().find(s => s.active)?.id;
+    ids.sort((a, b) => (a === active) - (b === active));
+    for (const id of ids) {
+      try { run("space.close", { id, confirmed: true }); }
+      catch (e) { console.error(`could not close ${id}: ${e?.message ?? e}`); } // e.g. its machine is away
+    }
+  }
+
+  // Takes the header's place while spaces are selected, so the rows stay put.
+  selectionBar(t) {
+    const n = this.selected.size;
+    const button = (id, label, color, onClick) => div().id(id).flex_none().px(6).py(3).rounded(5)
+      .text_color(color).cursor_pointer().hover(s => s.bg(t.hover))
+      .on_click((_e, cx) => { onClick(); cx.notify(); }).child(label);
+    if (!this.confirming) {
+      return h_flex().h(31).flex_none().pl(16).pr(10).gap(2).items_center().text_size(11.5).text_color(t.foreground)
+        .child(div().flex_1().min_w(0).truncate().child(`${n} selected`))
+        .child(button("selection-close", "Close", t.blocked, () => { this.confirming = true; }))
+        .child(button("selection-cancel", "Cancel", t.muted, () => this.clearSelection()));
+    }
+    const inside = agents().filter(a => this.selected.has(a.space));
+    const count = (status, what) => {
+      const k = inside.filter(a => a.status === status).length;
+      return k ? ` ${k} ${k === 1 ? "agent is" : "agents are"} ${what}.` : "";
+    };
+    return v_flex().flex_none().pl(16).pr(10).py(7).gap(4).text_size(11.5).text_color(t.foreground)
+      .child(div().child(`Close ${n} ${n === 1 ? "space" : "spaces"}?${count("working", "still working")}${count("blocked", "waiting for you")}`))
+      .child(h_flex().gap(2).justify_end()
+        .child(button("selection-confirm", "Close", t.blocked, () => this.closeSelected()))
+        .child(button("selection-back", "Cancel", t.muted, () => { this.confirming = false; })));
+  }
+
   orderingDue(now) {
     return this.ordering && now - this.ordering.at >= 1000
       && this.ordering.machines.every(name => machines().some(m => m.name === name && m.layout === "ready"));
@@ -397,7 +458,11 @@ export default class Spaces extends View {
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
     const rows = this.ordered();
-    const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
+    this.drawn = [];
+    const draw = (r) => {
+      this.drawn.push(r.w.id);
+      return collapsed ? this.compact(r, t) : this.row(r, t);
+    };
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;
@@ -546,6 +611,7 @@ export default class Spaces extends View {
 
   row({ w, i, g, tree }, t) {
     const on = w.active;
+    const picked = this.selected.has(w.id);
     const badge = this.badges(w, t);
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
     const colors = shared("space.colors") ?? {};
@@ -560,15 +626,23 @@ export default class Spaces extends View {
       .flex_none()
       .justify_center()
       .rounded(8)
-      .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+      .when(on || picked, (el) => el.bg(t.selected))
+      .when(!on && !picked, (el) => el.hover((s) => s.bg(t.hover)))
+      .when(picked, (el) => el.child(div().absolute().left(0).top(5).bottom(5).w(3).rounded(2).bg(t.accent)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
         div().absolute().left(0).right(0).h(2).bg(t.accent)
           .when(fromIndex < i, line => line.bottom(0))
           .when(fromIndex > i, line => line.top(0)),
       ))
-      .on_mouse_down("left", () => {
+      .on_mouse_down("left", (e, cx) => {
+        const { shift, control, platform } = e.modifiers;
+        if (shift || (window()?.platform === "macos" ? platform : control)) {
+          this.pressed = null;
+          this.pick(w.id, shift);
+          cx.notify();
+          return;
+        }
         this.pressed = w.id;
         this.over = w.id;
       })
@@ -588,7 +662,11 @@ export default class Spaces extends View {
         if (from !== null && over === w.id && from !== w.id) {
           const index = spaces().findIndex(s => s.id === w.id);
           if (index !== -1) run("space.move", { id: from, index: index + 1 });
-        } else if (from === w.id) run("space.select", { id: w.id });
+        } else if (from === w.id) {
+          this.clearSelection();
+          this.anchor = w.id;
+          run("space.select", { id: w.id });
+        }
         cx.notify();
       })
       .on_mouse_down("right", () => this.menu(w))
@@ -650,7 +728,13 @@ export default class Spaces extends View {
       changed = true;
     }
     if (changed) setShared("space.colors", kept);
+    // Only rows in view can stay selected: the rail has no room for the bar, and
+    // closing a space hidden in a folded machine would be a surprise.
+    if (collapsed) this.clearSelection();
     const list = this.grouped(t, collapsed);
+    const drawn = new Set(this.drawn);
+    for (const id of this.selected) if (!drawn.has(id)) this.selected.delete(id);
+    if (!this.selected.size) this.confirming = false;
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find(p => p.active)?.id;
     if (active !== this.revealed || this.activeAt !== this.revealedAt) {
@@ -665,14 +749,14 @@ export default class Spaces extends View {
           .hover(s => s.bg(t.selected).text_color(t.foreground)).on_click(() => run("app.palette"))
           .child(image("frame/welcome/herdr.png").size(16).rounded(4).flex_none())
           .child(div().truncate().text_size(12.5).child("Search or run")))))
-      .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
+      .child(this.selected.size ? this.selectionBar(t) : h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
         .when(!collapsed, el => el.child("Spaces"))
         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)
         // A block above (another mod's) growing, or the window resizing, shrinks this list and can push the active space out.
-        .on_size_change((_size, cx) => { if (this.activeAt >= 0) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
+        .on_size_change((_size, cx) => { if (this.activeAt >= 0 && !this.selected.size) { this.scroll.scroll_to_item(this.activeAt); cx.notify(); } })
         .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
         .children(list));
   }
