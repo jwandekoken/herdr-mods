@@ -1,7 +1,7 @@
 # Space Badges for Herdr
 
 Herdr's Spaces sidebar, with what runs in each space at the end of its row: how
-many tabs and panes it has, how many tabs and panes it has, how many agents are there, and whether Neovim is
+many tabs and panes it has, how many agents are there, and whether Neovim is
 open. Select several spaces to
 [close them at once](#close-several-spaces-at-once).
 
