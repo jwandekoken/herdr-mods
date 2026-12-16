@@ -1,8 +1,9 @@
 # Space Badges for Herdr
 
 Herdr's Spaces sidebar, with what runs in each space at the end of its row: how
-many tabs and panes it has, how many agents are there, and whether Neovim is
-open.
+many tabs and panes it has, how many tabs and panes it has, how many agents are there, and whether Neovim is
+open. Select several spaces to
+[close them at once](#close-several-spaces-at-once).
 
 ```
 ▣ herdr-tibia-agents    spike ↑2    [tabs] 3·8   [bot] 2   [nvim]
@@ -99,6 +100,11 @@ dots or letter and emoji avatars under Settings › Look › Space marks. To go 
   `panes()` once per render, building a space → count map and a set of spaces
   with an editor; tabs and panes come straight from `SpaceInfo.tabs`; `badges()`
   draws them after the space's git tail.
+- The selection lives in the view and is never saved. `pick()` handles the
+  modified clicks, `selectionBar()` draws the bar and its question, and
+  `closeSelected()` runs `space.close` with `confirmed: true` for each space, the
+  shown one last. The bar asks itself because Herdr's confirm dialog runs only
+  one command.
 - No network and no filesystem reads; the three SVG icons travel with the mod. It
   reads no state of its own, so there is nothing to save.
 - A space on a machine whose layout is not `ready` shows no agent or editor
